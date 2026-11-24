@@ -19,11 +19,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      drawn: ${{ steps.draw.outcome == 'success' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,6 +40,17 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  # Deploying in its own job gives GitHub time to register the uploaded
+  # artifact. Deploying straight after the upload in the same job sometimes
+  # failed with "No artifacts named github-pages were found".
+  deploy:
+    needs: build
+    if: needs.build.outputs.drawn == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
-        if: steps.draw.outcome == 'success'
         uses: actions/deploy-pages@v4
