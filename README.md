@@ -2,12 +2,12 @@
 
 A Bluetooth e-ink calendar repurposed as a dashboard, updated by an ESP32-S3 so no computer needs to be on.
 
-**The page shows:** the date, the display's battery, London weather, a 5-day forecast and today's sunset, and Cloudflare, Novo Nordisk and Eli Lilly share prices with their 1-month highs and lows. It updates every 30 minutes, day and night.
+**The page shows:** the date, the display's battery, London weather, a 5-day forecast and today's sunset, and Cloudflare, Novo Nordisk and Eli Lilly share prices with their 1-month highs and lows. It updates every 30 minutes from 07:30 to 23:00 UK time.
 
 ## How it works
 
 ```
-GitHub Actions (:25 and :55)            ESP32-S3 (:00 and :30, all day)                Display
+GitHub Actions (:25 and :55)            ESP32-S3 (:00 and :30, 07:30-23:00)            Display
   fetch weather and shares      --->      download page.bin                    --->    show page
   draw page, publish page.bin             add date and battery
   to GitHub Pages                         send over Bluetooth, disconnect

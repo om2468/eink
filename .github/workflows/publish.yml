@@ -5,9 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    # Five minutes before the ESP32 downloads. This is only a backup: GitHub
-    # often skips scheduled runs, so the ESP32 starts the workflow itself.
-    - cron: "25,55 * * * *"
+    # Five minutes before the ESP32 downloads, covering 07:30 to 23:00 UK time
+    # in both GMT and BST. This is only a backup: GitHub often skips scheduled
+    # runs, so the ESP32 starts the workflow itself.
+    - cron: "25,55 6-22 * * *"
 
 permissions:
   contents: read

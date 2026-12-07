@@ -1,6 +1,6 @@
 # Updates the e-ink display. Downloads the published page, adds the date and
-# battery level, and sends it over Bluetooth, every 30 minutes, day and night.
-# Five minutes before each update it asks GitHub to publish a
+# battery level, and sends it over Bluetooth, every 30 minutes from 07:30 to
+# 23:00 UK time. Five minutes before each update it asks GitHub to publish a
 # fresh page (see secrets.example.py). The protocol is documented in the README.
 #
 # Start it from main.py as a background task:   asyncio.create_task(eink.run())
@@ -25,6 +25,8 @@ PUBLISH_LEAD_MINUTES = 5
 DEVICE_NAME = b"NRF_EPD_C0DC"
 COMMAND_CHAR = bluetooth.UUID("62750002-d828-918d-fb46-b6c11c675aec")
 
+FIRST_UPDATE_MINUTE = 7 * 60 + 30
+LAST_UPDATE_MINUTE = 23 * 60
 ATTEMPTS = 3
 RETRY_DELAY_S = 60
 
@@ -444,8 +446,9 @@ async def run():
                 minute = uk[3] * 60 + uk[4]
                 slot = (uk[7], minute)
                 # Each update slot is preceded by a publish slot, e.g. 07:55 then 08:00.
-                is_publish = (minute + PUBLISH_LEAD_MINUTES) % 30 == 0
-                is_update = minute % 30 == 0
+                ahead = minute + PUBLISH_LEAD_MINUTES
+                is_publish = ahead % 30 == 0 and FIRST_UPDATE_MINUTE <= ahead <= LAST_UPDATE_MINUTE
+                is_update = minute % 30 == 0 and FIRST_UPDATE_MINUTE <= minute <= LAST_UPDATE_MINUTE
                 if (is_publish or is_update) and slot != last_slot:
                     last_slot = slot
                     if is_publish:
