@@ -1,6 +1,6 @@
 # Updates the e-ink display. Downloads the published page, adds the date and
-# battery level, and sends it over Bluetooth, every 30 minutes from 08:00 to
-# 19:00 UK time. Five minutes before each update it asks GitHub to publish a
+# battery level, and sends it over Bluetooth, every 30 minutes, day and night.
+# Five minutes before each update it asks GitHub to publish a
 # fresh page (see secrets.example.py). The protocol is documented in the README.
 #
 # Start it from main.py as a background task:   asyncio.create_task(eink.run())
@@ -25,8 +25,6 @@ PUBLISH_LEAD_MINUTES = 5
 DEVICE_NAME = b"NRF_EPD_C0DC"
 COMMAND_CHAR = bluetooth.UUID("62750002-d828-918d-fb46-b6c11c675aec")
 
-FIRST_UPDATE_MINUTE = 8 * 60
-LAST_UPDATE_MINUTE = 19 * 60
 ATTEMPTS = 3
 RETRY_DELAY_S = 60
 
@@ -148,6 +146,8 @@ def _start_publish():
 async def _start_publish_with_retry():
     for attempt in range(2):
         try:
+            if not await _connect_wifi():
+                raise OSError("no Wi-Fi")
             _start_publish()
             return
         except Exception as e:
@@ -395,6 +395,11 @@ async def update():
     gc.collect()
     _download_page()
 
+    # Wi-Fi and Bluetooth share the radio. With Wi-Fi on, the display drops
+    # the connection partway through the page, so turn it off while sending.
+    # main.py's control panel is unreachable for that minute or so.
+    sta = network.WLAN(network.STA_IF)
+    sta.active(False)
     display = _Display()
     try:
         await display.connect()
@@ -407,6 +412,10 @@ async def update():
         await display.refresh()
     finally:
         await display.close()
+        sta.active(True)
+        import wifi  # The board's existing helper, which uses wifi.json.
+
+        wifi.auto(0)  # Reconnects in the background.
     print("eink: update complete")
 
 
@@ -435,9 +444,8 @@ async def run():
                 minute = uk[3] * 60 + uk[4]
                 slot = (uk[7], minute)
                 # Each update slot is preceded by a publish slot, e.g. 07:55 then 08:00.
-                ahead = minute + PUBLISH_LEAD_MINUTES
-                is_publish = ahead % 30 == 0 and FIRST_UPDATE_MINUTE <= ahead <= LAST_UPDATE_MINUTE
-                is_update = minute % 30 == 0 and FIRST_UPDATE_MINUTE <= minute <= LAST_UPDATE_MINUTE
+                is_publish = (minute + PUBLISH_LEAD_MINUTES) % 30 == 0
+                is_update = minute % 30 == 0
                 if (is_publish or is_update) and slot != last_slot:
                     last_slot = slot
                     if is_publish:
