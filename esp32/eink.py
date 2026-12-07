@@ -1,6 +1,7 @@
 # Updates the e-ink display. Downloads the published page, adds the date and
 # battery level, and sends it over Bluetooth, every 30 minutes from 08:00 to
-# 19:00 UK time. The protocol is documented in the repo's README.
+# 19:00 UK time. Five minutes before each update it asks GitHub to publish a
+# fresh page (see secrets.example.py). The protocol is documented in the README.
 #
 # Start it from main.py as a background task:   asyncio.create_task(eink.run())
 # Force an update from the REPL:                asyncio.run(eink.update())
@@ -17,6 +18,10 @@ import requests
 from header_font import GLYPHS, HEIGHT as GLYPH_HEIGHT
 
 PAGE_URL = "https://om2468.github.io/eink/page.bin"
+WORKFLOW_URL = "https://api.github.com/repos/om2468/eink/actions/workflows/publish.yml/dispatches"
+# Start the publish this many minutes before each update, so the new page is
+# live when the board downloads it. A run takes about a minute.
+PUBLISH_LEAD_MINUTES = 5
 DEVICE_NAME = b"NRF_EPD_C0DC"
 COMMAND_CHAR = bluetooth.UUID("62750002-d828-918d-fb46-b6c11c675aec")
 
@@ -113,6 +118,42 @@ def _sync_clock():
         except Exception as e:
             error = e
     print("eink: clock sync failed:", error)
+
+
+def _start_publish():
+    """Asks GitHub to run the publish workflow now, because its own schedule
+    often skips runs. Needs secrets.py on the board with GITHUB_TOKEN set."""
+    try:
+        from secrets import GITHUB_TOKEN
+    except ImportError:
+        print("eink: no GITHUB_TOKEN in secrets.py, so relying on GitHub's schedule")
+        return
+    gc.collect()
+    response = requests.post(
+        WORKFLOW_URL,
+        json={"ref": "main"},
+        headers={
+            "Authorization": "Bearer " + GITHUB_TOKEN,
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "eink-esp32",
+        },
+    )
+    try:
+        if response.status_code not in (200, 204):
+            raise OSError("publish request status %d" % response.status_code)
+    finally:
+        response.close()
+
+
+async def _start_publish_with_retry():
+    for attempt in range(2):
+        try:
+            _start_publish()
+            return
+        except Exception as e:
+            print("eink: publish request", attempt + 1, "failed:", e)
+            if attempt == 0:
+                await asyncio.sleep(30)
 
 
 def _download_page():
@@ -393,10 +434,16 @@ async def run():
                 uk = _uk_time(time.time())
                 minute = uk[3] * 60 + uk[4]
                 slot = (uk[7], minute)
-                is_slot = uk[4] % 30 == 0 and FIRST_UPDATE_MINUTE <= minute <= LAST_UPDATE_MINUTE
-                if is_slot and slot != last_slot:
+                # Each update slot is preceded by a publish slot, e.g. 07:55 then 08:00.
+                ahead = minute + PUBLISH_LEAD_MINUTES
+                is_publish = ahead % 30 == 0 and FIRST_UPDATE_MINUTE <= ahead <= LAST_UPDATE_MINUTE
+                is_update = minute % 30 == 0 and FIRST_UPDATE_MINUTE <= minute <= LAST_UPDATE_MINUTE
+                if (is_publish or is_update) and slot != last_slot:
                     last_slot = slot
-                    await _update_with_retries()
+                    if is_publish:
+                        await _start_publish_with_retry()
+                    else:
+                        await _update_with_retries()
         except Exception as e:
             print("eink: scheduler error:", e)
         await asyncio.sleep(20)

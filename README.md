@@ -55,6 +55,8 @@ asyncio.create_task(eink.run())   # inside main(), with the other tasks
 
 The board's original `main.py` is saved on it as `main_before_eink.py`.
 
+GitHub's schedule often skips runs, so five minutes before each update the board asks GitHub to publish a fresh page. Copy [esp32/secrets.example.py](esp32/secrets.example.py) to `esp32/secrets.py`, add a token as it describes, and copy it to the board with `fs cp esp32/secrets.py :secrets.py`. `secrets.py` is kept out of git.
+
 To force an update, stop `main.py` with Ctrl-C in `mpremote connect $PORT`, then run:
 
 ```python
